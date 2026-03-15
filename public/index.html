@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Парсер товаров</title>
+    <style>
+        body { font-family: sans-serif; max-width: 500px; margin: 50px auto; text-align: center; line-height: 1.6; }
+        .box { border: 2px dashed #ccc; padding: 20px; border-radius: 10px; background: #fafafa; }
+        progress { width: 100%; height: 25px; margin-top: 20px; }
+        #downloadBtn { display: none; background: #28a745; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin-top: 20px; }
+        .status-text { font-size: 0.9em; color: #666; margin-top: 10px; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <h2>Загрузка базы товаров</h2>
+    <div class="box">
+        <input type="file" id="fileInput" accept=".xlsx">
+        <br><br>
+        <button id="startBtn" onclick="uploadFile()">Запустить поиск картинок</button>
+        
+        <div id="progressArea" style="display:none;">
+            <progress id="progressBar" value="0" max="100"></progress>
+            <div class="status-text" id="statusText">Подготовка...</div>
+        </div>
+
+        <a id="downloadBtn" href="/api/download">💾 Скачать результат</a>
+    </div>
+
+    <script>
+        var timer;
+
+        function uploadFile() {
+            var fileInput = document.getElementById('fileInput');
+            var file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Пожалуйста, выберите файл .xlsx');
+                return;
+            }
+
+            var formData = new FormData();
+            formData.append('file', file);
+
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('progressArea').style.display = 'block';
+
+            // Отправляем файл на сервер
+            fetch('/api/upload', { 
+                method: 'POST', 
+                body: formData 
+            })
+            .then(function(response) {
+                return response.json();
+            })
+            .then(function(data) {
+                console.log('Сервер принял файл');
+                // Начинаем опрашивать статус каждые 2 секунды
+                timer = setInterval(checkStatus, 2000);
+            })
+            .catch(function(err) {
+                alert('Ошибка при загрузке: ' + err);
+            });
+        }
+
+        function checkStatus() {
+            fetch('/api/status')
+            .then(function(response) {
+                return response.json();
+            })
+            .then(function(status) {
+                if (status.total > 0) {
+                    var percent = Math.floor((status.current / status.total) * 100);
+                    document.getElementById('progressBar').value = percent;
+                    
+                    var text = 'Обработано: ' + status.current + ' из ' + status.total + '\n';
+                    text += 'Ищем: ' + status.lastItem;
+                    document.getElementById('statusText').innerText = text;
+                }
+
+                if (status.ready === true) {
+                    clearInterval(timer);
+                    document.getElementById('statusText').innerText = "Готово! Файл сформирован.";
+                    document.getElementById('downloadBtn').style.display = 'inline-block';
+                    document.getElementById('startBtn').disabled = false;
+                }
+            })
+            .catch(function(err) {
+                console.log('Ошибка опроса статуса');
+            });
+        }
+    </script>
+</body>
+</html>
